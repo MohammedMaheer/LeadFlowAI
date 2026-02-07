@@ -1,0 +1,47 @@
+# ============================================
+# LeadFlow AI Server - Docker Ignore
+# ============================================
+
+# Dependencies
+node_modules
+
+# Build outputs (we build inside Docker)
+dist
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Development files
+*.log
+npm-debug.log*
+
+# IDE
+.idea
+.vscode
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+.git
+.gitignore
+
+# Tests
+coverage
+.nyc_output
+*.test.ts
+*.spec.ts
+__tests__
+
+# Documentation
+*.md
+
+# Misc
+.editorconfig
+.eslintrc*
+.prettierrc*

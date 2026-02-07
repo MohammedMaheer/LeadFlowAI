@@ -1,0 +1,548 @@
+// LeadFlow AI - PostgreSQL Schema
+// AI-powered sales intelligence with human-in-the-loop automation
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ==================== USERS & AUTH ====================
+
+model User {
+  id            String   @id @default(uuid())
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  fullName      String?  @map("full_name")
+  phone         String?
+  timezone      String   @default("UTC")
+  avatarUrl     String?  @map("avatar_url")
+  isActive      Boolean  @default(true) @map("is_active")
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  devices           Device[]
+  consents          Consent[]
+  leads             Lead[]
+  campaigns         Campaign[]
+  messageLogs       MessageLog[]
+  followUps         FollowUp[]
+  notifications     Notification[]
+  auditLogs         AuditLog[]
+  analyticsSnapshots AnalyticsSnapshot[]
+  aiDecisions       AIDecision[]
+  refreshTokens     RefreshToken[]
+
+  @@map("users")
+}
+
+model Device {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  deviceId     String   @map("device_id")
+  deviceName   String?  @map("device_name")
+  platform     String   // ios, android, web
+  pushToken    String?  @map("push_token")
+  lastActiveAt DateTime @default(now()) @map("last_active_at")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, deviceId])
+  @@map("devices")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  token     String   @unique
+  deviceId  String?  @map("device_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("refresh_tokens")
+}
+
+model Consent {
+  id          String   @id @default(uuid())
+  userId      String   @map("user_id")
+  type        String   // location, ai_usage, analytics, notifications
+  granted     Boolean  @default(false)
+  grantedAt   DateTime? @map("granted_at")
+  revokedAt   DateTime? @map("revoked_at")
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, type])
+  @@map("consents")
+}
+
+// ==================== LEADS ====================
+
+model Lead {
+  id             String   @id @default(uuid())
+  userId         String   @map("user_id")
+  
+  // Basic Info
+  name           String
+  email          String?
+  phone          String?
+  company        String?
+  role           String?
+  industry       String?
+  
+  // AI-Generated Profile
+  companySize    String?  @map("company_size")
+  estimatedBudget String? @map("estimated_budget")
+  techStack      String[] @map("tech_stack")
+  painPoints     String[] @map("pain_points")
+  
+  // Scoring
+  score          Int      @default(50) // 0-100
+  scoreCategory  String   @default("warm") @map("score_category") // hot, warm, cold
+  qualificationNotes String? @map("qualification_notes")
+  
+  // Source & Status
+  source         String   @default("manual") // manual, ai_generated, location_based, import
+  status         String   @default("new") // new, contacted, engaged, qualified, converted, lost
+  isStarred      Boolean  @default(false) @map("is_starred")
+  
+  // Timing
+  lastContactedAt DateTime? @map("last_contacted_at")
+  nextFollowUpAt  DateTime? @map("next_follow_up_at")
+  
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user           User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  location       LeadLocation?
+  aiProfile      AILeadProfile?
+  campaignLeads  CampaignLead[]
+  messageLogs    MessageLog[]
+  followUps      FollowUp[]
+  aiDecisions    AIDecision[]
+
+  @@index([userId, status])
+  @@index([userId, scoreCategory])
+  @@map("leads")
+}
+
+model LeadLocation {
+  id           String   @id @default(uuid())
+  leadId       String   @unique @map("lead_id")
+  
+  // Coordinates
+  latitude     Float?
+  longitude    Float?
+  accuracy     Float?   // meters
+  
+  // Resolved Location
+  city         String?
+  state        String?
+  country      String?
+  postalCode   String?  @map("postal_code")
+  
+  // AI-Inferred Area Type
+  areaType     String?  @map("area_type") // business_district, industrial_zone, tech_park, startup_hub, retail_area
+  areaConfidence Float? @map("area_confidence") // 0-1
+  
+  // Nearby Intelligence
+  nearbyBusinessTypes String[] @map("nearby_business_types")
+  localMarketInsights String?  @map("local_market_insights")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("lead_locations")
+}
+
+model AILeadProfile {
+  id                  String   @id @default(uuid())
+  leadId              String   @unique @map("lead_id")
+  
+  // AI-Generated Enrichment
+  companyDescription  String?  @map("company_description")
+  potentialTechStack  String[] @map("potential_tech_stack")
+  businessChallenges  String[] @map("business_challenges")
+  budgetRange         String?  @map("budget_range")
+  decisionMakerLikelihood Float? @map("decision_maker_likelihood") // 0-1
+  
+  // Outreach Recommendations
+  bestChannel         String?  @map("best_channel") // whatsapp, linkedin, email
+  recommendedTone     String?  @map("recommended_tone") // formal, casual, friendly, professional
+  suggestedHooks      String[] @map("suggested_hooks")
+  avoidTopics         String[] @map("avoid_topics")
+  
+  // Timing Intelligence
+  bestContactTime     String?  @map("best_contact_time")
+  bestContactDay      String?  @map("best_contact_day")
+  responselikelihood  Float?   @map("response_likelihood") // 0-1
+  
+  // Meta
+  generatedAt         DateTime @default(now()) @map("generated_at")
+  confidence          Float    @default(0.5) // 0-1
+  reasoning           String?  // AI reasoning for suggestions
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@map("ai_lead_profiles")
+}
+
+// ==================== CAMPAIGNS ====================
+
+model Campaign {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  
+  name         String
+  description  String?
+  objective    String   @default("intro") // intro, follow_up, reactivation, closing, nurture
+  
+  // Status
+  status       String   @default("draft") // draft, active, paused, completed, archived
+  
+  // AI Settings
+  isAdaptive   Boolean  @default(true) @map("is_adaptive") // AI adjusts based on responses
+  targetICP    Json?    @map("target_icp") // Ideal Customer Profile JSON
+  
+  // Stats
+  totalLeads   Int      @default(0) @map("total_leads")
+  sentCount    Int      @default(0) @map("sent_count")
+  responseCount Int     @default(0) @map("response_count")
+  conversionCount Int   @default(0) @map("conversion_count")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user         User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  steps        CampaignStep[]
+  campaignLeads CampaignLead[]
+
+  @@index([userId, status])
+  @@map("campaigns")
+}
+
+model CampaignStep {
+  id           String   @id @default(uuid())
+  campaignId   String   @map("campaign_id")
+  
+  stepNumber   Int      @map("step_number")
+  name         String?
+  
+  // Channel & Content
+  channel      String   // whatsapp, linkedin, email
+  subject      String?  // for email
+  messageTemplate String @map("message_template")
+  
+  // Timing
+  delayDays    Int      @default(0) @map("delay_days")
+  delayHours   Int      @default(0) @map("delay_hours")
+  bestTimeSlot String?  @map("best_time_slot") // morning, afternoon, evening
+  
+  // Conditions
+  triggerCondition String? @map("trigger_condition") // no_response, opened, clicked
+  skipIfResponded Boolean @default(true) @map("skip_if_responded")
+  
+  // Fallback
+  fallbackChannel String? @map("fallback_channel")
+  fallbackDelayHours Int? @map("fallback_delay_hours")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, stepNumber])
+  @@map("campaign_steps")
+}
+
+model CampaignLead {
+  id           String   @id @default(uuid())
+  campaignId   String   @map("campaign_id")
+  leadId       String   @map("lead_id")
+  
+  // Progress
+  currentStep  Int      @default(0) @map("current_step")
+  status       String   @default("pending") // pending, in_progress, completed, responded, paused, removed
+  
+  // Tracking
+  enrolledAt   DateTime @default(now()) @map("enrolled_at")
+  lastStepAt   DateTime? @map("last_step_at")
+  nextStepAt   DateTime? @map("next_step_at")
+  completedAt  DateTime? @map("completed_at")
+  respondedAt  DateTime? @map("responded_at")
+  
+  // Outcome
+  outcome      String?  // converted, not_interested, no_response, bounced
+  outcomeNotes String?  @map("outcome_notes")
+
+  campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  lead     Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, leadId])
+  @@index([status, nextStepAt])
+  @@map("campaign_leads")
+}
+
+// ==================== MESSAGE LOGS ====================
+
+model MessageLog {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  leadId       String?  @map("lead_id")
+  campaignId   String?  @map("campaign_id")
+  campaignStep Int?     @map("campaign_step")
+  
+  // Channel & Content
+  channel      String   // whatsapp, linkedin, email
+  recipient    String   // phone/email/linkedin URL
+  subject      String?
+  messageContent String @map("message_content")
+  
+  // Deep Link
+  deepLinkUrl  String?  @map("deep_link_url")
+  deepLinkOpenedAt DateTime? @map("deep_link_opened_at")
+  
+  // Human Confirmation (KEY!)
+  confirmedSent Boolean @default(false) @map("confirmed_sent")
+  sentAt       DateTime? @map("sent_at")
+  
+  // Outcome Tracking (Human Input)
+  outcomeStatus String? @map("outcome_status") // sent, read, responded, ignored
+  responseReceived Boolean @default(false) @map("response_received")
+  responseReceivedAt DateTime? @map("response_received_at")
+  responseSentiment String? @map("response_sentiment") // positive, neutral, negative
+  responseNotes String? @map("response_notes")
+  
+  // AI Recommendations
+  aiFollowUpRecommendation String? @map("ai_follow_up_recommendation")
+  aiNextAction String? @map("ai_next_action")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([userId, channel])
+  @@index([leadId])
+  @@map("message_logs")
+}
+
+// ==================== FOLLOW-UPS ====================
+
+model FollowUp {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  leadId       String   @map("lead_id")
+  
+  title        String
+  description  String?
+  
+  // Scheduling
+  dueAt        DateTime @map("due_at")
+  priority     String   @default("medium") // low, medium, high, urgent
+  
+  // Channel Suggestion
+  suggestedChannel String? @map("suggested_channel")
+  suggestedMessage String? @map("suggested_message")
+  
+  // AI Generated
+  isAiGenerated Boolean @default(false) @map("is_ai_generated")
+  aiReasoning  String?  @map("ai_reasoning")
+  
+  // Status
+  status       String   @default("pending") // pending, completed, skipped, snoozed
+  completedAt  DateTime? @map("completed_at")
+  snoozedUntil DateTime? @map("snoozed_until")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, dueAt])
+  @@map("follow_ups")
+}
+
+// ==================== AI DECISIONS ====================
+
+model AIDecision {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  leadId       String?  @map("lead_id")
+  campaignId   String?  @map("campaign_id")
+  
+  // Decision Type
+  decisionType String   @map("decision_type") // follow_up, channel_switch, tone_change, pause_campaign, prioritize, score_update
+  
+  // Decision Details
+  decision     String   // The actual decision made
+  reasoning    String   // Why AI made this decision
+  confidence   Float    @default(0.5) // 0-1
+  
+  // Context
+  inputData    Json?    @map("input_data") // Data used to make decision
+  
+  // User Action
+  accepted     Boolean? // null = pending, true = accepted, false = rejected
+  userFeedback String?  @map("user_feedback")
+  actedAt      DateTime? @map("acted_at")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lead Lead? @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@index([userId, decisionType])
+  @@map("ai_decisions")
+}
+
+// ==================== ANALYTICS ====================
+
+model AnalyticsSnapshot {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  
+  // Time Period
+  periodType   String   @map("period_type") // daily, weekly, monthly
+  periodStart  DateTime @map("period_start")
+  periodEnd    DateTime @map("period_end")
+  
+  // Lead Metrics
+  newLeads     Int      @default(0) @map("new_leads")
+  contactedLeads Int    @default(0) @map("contacted_leads")
+  respondedLeads Int    @default(0) @map("responded_leads")
+  convertedLeads Int    @default(0) @map("converted_leads")
+  
+  // Message Metrics
+  messagesSent Int      @default(0) @map("messages_sent")
+  messagesOpened Int    @default(0) @map("messages_opened")
+  responseRate Float?   @map("response_rate")
+  
+  // Channel Breakdown
+  channelStats Json?    @map("channel_stats") // { whatsapp: {...}, linkedin: {...}, email: {...} }
+  
+  // Location Insights
+  locationStats Json?   @map("location_stats") // Performance by area type
+  
+  // AI Insights
+  aiInsights   String[] @map("ai_insights") // AI-generated insights
+  topPerformingCampaign String? @map("top_performing_campaign")
+  recommendedActions String[] @map("recommended_actions")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, periodType, periodStart])
+  @@map("analytics_snapshots")
+}
+
+// ==================== NOTIFICATIONS ====================
+
+model Notification {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  
+  type         String   // send_now, high_intent, campaign_ready, lead_cold, follow_up_due, ai_suggestion
+  title        String
+  message      String
+  
+  // Context
+  leadId       String?  @map("lead_id")
+  campaignId   String?  @map("campaign_id")
+  actionUrl    String?  @map("action_url")
+  actionData   Json?    @map("action_data")
+  
+  // AI Generated
+  isAiTriggered Boolean @default(false) @map("is_ai_triggered")
+  aiReasoning  String?  @map("ai_reasoning")
+  priority     String   @default("normal") // low, normal, high, urgent
+  
+  // Status
+  read         Boolean  @default(false)
+  readAt       DateTime? @map("read_at")
+  dismissed    Boolean  @default(false)
+  
+  expiresAt    DateTime? @map("expires_at")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read])
+  @@map("notifications")
+}
+
+// ==================== AUDIT LOGS ====================
+
+model AuditLog {
+  id           String   @id @default(uuid())
+  userId       String   @map("user_id")
+  
+  action       String   // create, update, delete, send_message, confirm_sent, etc.
+  entityType   String   @map("entity_type") // lead, campaign, message, etc.
+  entityId     String?  @map("entity_id")
+  
+  // Details
+  oldValue     Json?    @map("old_value")
+  newValue     Json?    @map("new_value")
+  
+  // Context
+  ipAddress    String?  @map("ip_address")
+  userAgent    String?  @map("user_agent")
+  deviceId     String?  @map("device_id")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, entityType])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+// ==================== TEMPLATES ====================
+
+model MessageTemplate {
+  id           String   @id @default(uuid())
+  userId       String?  @map("user_id") // null = system template
+  
+  name         String
+  category     String   // intro, follow_up, closing, reactivation
+  channel      String   // whatsapp, linkedin, email
+  
+  subject      String?  // for email
+  body         String
+  
+  // Variables
+  variables    String[] // {{name}}, {{company}}, etc.
+  
+  // Performance
+  useCount     Int      @default(0) @map("use_count")
+  responseRate Float?   @map("response_rate")
+  
+  isSystem     Boolean  @default(false) @map("is_system")
+  isFavorite   Boolean  @default(false) @map("is_favorite")
+  
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@index([channel, category])
+  @@map("message_templates")
+}

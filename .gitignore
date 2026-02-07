@@ -1,0 +1,60 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+
+# Android build files
+.gradle/
+local.properties
+*.apk
+*.ap_
+android/app/build/
+android/.gradle/
+
+# iOS
+ios/Pods/
+*.xcworkspace
+
+# Environment files
+.env
+.env.local
+.env.*.local
+server/.env
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage/
+
+# Cache
+.cache/
+.eslintcache
+.parcel-cache/
+
+# Prisma
+server/prisma/*.db
+server/prisma/*.db-journal
+
+# Misc
+*.tsbuildinfo
